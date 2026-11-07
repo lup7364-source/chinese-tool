@@ -208,6 +208,12 @@
         <button id="exMic" class="mic" aria-label="麥克風">${MIC}</button>
         <p id="exMsg">按下麥克風，唸出這個字</p>
         <p id="exHeard" class="py"></p>
+        <button class="btn ghost" data-ex-manual="1">麥克風不準？改用手動輸入</button>
+        <div id="exManualBox" hidden>
+          <input id="exManualIn" lang="zh-TW" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="輸入這個字（發音確認）">
+          <button class="btn primary" data-ex-manual-ok="1">確認</button>
+          <p id="exManualMsg" class="py"></p>
+        </div>
       </div>
       <div class="finish"><button class="btn primary" data-ex-next="1">${last ? "完成考試" : "下一題"}</button></div>`;
     $("exInput").focus();
@@ -319,8 +325,30 @@
     }
   }
 
+  // Fallback when the recognizer hears a different character with the same sound
+  function exManualCheck() {
+    if (!ex) return;
+    const q = ex.items[ex.i];
+    if (clean($("exManualIn").value) && clean($("exManualIn").value) === clean(q.hanzi)) {
+      ex.spoke = true;
+      setExMic("ok", "發音通過（手動確認）", "");
+      $("exManualMsg").textContent = "✓ 已確認。";
+    } else {
+      $("exManualMsg").textContent = "不對，再試一次。";
+      $("exManualIn").value = "";
+      $("exManualIn").focus();
+    }
+  }
+
   /* ---------- Events ---------- */
   document.addEventListener("click", e => {
+    if (e.target.closest("[data-ex-manual]")) {
+      const b = $("exManualBox");
+      b.hidden = !b.hidden;
+      if (!b.hidden) $("exManualIn").focus();
+      return;
+    }
+    if (e.target.closest("[data-ex-manual-ok]")) { exManualCheck(); return; }
     const dv = e.target.closest("[data-dv]");
     if (dv) { dashView = dv.dataset.dv; drawDashboard(); return; }
     if (e.target.closest("[data-ex-start]")) { startExam(); return; }
@@ -330,6 +358,8 @@
   });
 
   document.addEventListener("keydown", e => {
-    if (e.key === "Enter" && !e.isComposing && e.target.id === "exInput") exNext();
+    if (e.key !== "Enter" || e.isComposing) return;
+    if (e.target.id === "exInput") exNext();
+    if (e.target.id === "exManualIn") exManualCheck();
   });
 })();

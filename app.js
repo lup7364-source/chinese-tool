@@ -84,7 +84,33 @@ function speakSection(title, hanzi, pinyin, say, kind) {
       <button id="micBtn" class="mic ${ok ? "ok" : ""}" aria-label="麥克風">${MIC}</button>
       <p id="micMsg">${ok ? "答對了！發音正確。" : "按下麥克風開始"}</p>
       <p id="heard" class="py"></p>
+      <button class="btn ghost" data-manual="1">麥克風不準？改用手動輸入</button>
+      <div id="manualBox" hidden>
+        <input id="manualIn" lang="zh-TW" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="輸入這個詞（中文）">
+        <button id="manualOk" class="btn primary">確認</button>
+        <p id="manualMsg" class="py"></p>
+        <button class="btn ghost" data-manual-next="1" id="manualNext" hidden>下一步</button>
+      </div>
     </div>`;
+}
+
+// Fallback when the recognizer hears a different character with the same sound:
+// typing the word correctly counts as passing the speaking step
+function checkManual() {
+  const t = currentTarget();
+  if (!t) return;
+  const norm = s => String(s).normalize("NFC").replace(/\s/g, "");
+  const typed = $("manualIn").value;
+  if (norm(typed) && (norm(typed) === norm(t.text) || (zhOnly(typed) && zhOnly(typed) === zhOnly(t.text)))) {
+    localStorage.setItem("spoken", t.code);
+    setMic("ok", "答對了！（手動輸入確認）", "");
+    $("manualMsg").textContent = "✓ 已確認，可以繼續。";
+    $("manualNext").hidden = false;
+  } else {
+    $("manualMsg").textContent = "不對，再試一次。";
+    $("manualIn").value = "";
+    $("manualIn").focus();
+  }
 }
 
 // The browser needs an installed Chinese voice. We pick one explicitly (zh-TW first).
@@ -234,6 +260,14 @@ document.addEventListener("click", e => {
   const mode = e.target.closest("[data-mode]");
   if (mode) { setView(mode.dataset.mode); return; }
   if (e.target.closest("#micBtn")) { startListening(); return; }
+  if (e.target.closest("[data-manual]")) {
+    const b = $("manualBox");
+    b.hidden = !b.hidden;
+    if (!b.hidden) $("manualIn").focus();
+    return;
+  }
+  if (e.target.closest("#manualOk")) { checkManual(); return; }
+  if (e.target.closest("[data-manual-next]")) { (inPhrases() ? $("pNextStep") : $("nextStep")).click(); return; }
   if (e.target.closest("#finishBtn")) { openPin(); return; }
   if (e.target.closest("#pinBtn")) { submitPin(); return; }
   const say = e.target.closest("[data-say]");
@@ -325,6 +359,7 @@ async function submitPin() {
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter" || e.isComposing) return;
   if (e.target.id === "pin") submitPin();
+  if (e.target.id === "manualIn") checkManual();
   if (e.target.classList && e.target.classList.contains("know-in")) checkKnow(e.target.closest(".fc"));
 });
 
