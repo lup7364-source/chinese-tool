@@ -380,15 +380,19 @@
     } catch (e) { box.innerHTML = ""; }
   }
 
-  let wk = null;   // { items, total, i, shown, yes, no, busy }
+  let wk = null;   // { items, total, meanings, i, phase, opts, sel, result, yes, no, busy }
+  // phase: "ask" (記得 / 忘了) -> "test" (write the character + choose the meaning) -> "reveal"
 
   async function openWeekly() {
     wk = null;
     const box = $("weekly");
     box.textContent = "載入中…";
     try {
-      const due = await fetchDue();
-      wk = { items: due.slice(0, EXAM_SIZE), total: due.length, i: 0, shown: false, yes: 0, no: 0, busy: false };
+      const [due, all] = await Promise.all([fetchDue(), fetchAll("words", "code,meaning")]);
+      wk = {
+        items: due.slice(0, EXAM_SIZE), total: due.length, meanings: all,
+        i: 0, phase: "ask", opts: [], sel: -1, result: null, yes: 0, no: 0, busy: false
+      };
     } catch (err) {
       box.innerHTML = `<h2>每週複習</h2><p class="body">無法載入：${escHTML(err.message)}</p><p class="py">${SQL_HINT_W}</p>`;
       return;
@@ -400,18 +404,45 @@
     drawWeekly();
   }
 
+  // The true meaning + up to 3 meanings taken from OTHER words, shuffled
+  function makeOptions(w) {
+    const norm = s => String(s || "").trim().toLowerCase();
+    const right = String(w.meaning || "").trim();
+    const seen = new Set([norm(right)]);
+    const wrong = [];
+    for (const m of shuffle(wk.meanings.filter(x => x.code !== w.code))) {
+      const t = String(m.meaning || "").trim();
+      if (t && !seen.has(norm(t))) { seen.add(norm(t)); wrong.push(t); }
+      if (wrong.length === 3) break;
+    }
+    return shuffle([right, ...wrong]);
+  }
+
   function drawWeekly() {
     const w = wk.items[wk.i];
-    const back = wk.shown
-      ? `<div class="py big" style="text-align:center">${escHTML(w.pinyin || "")}</div>
-         <div class="note"><small>意思</small><p>${escHTML(w.meaning || "")}</p></div>
-         <div style="text-align:center;margin-top:12px">${speakBtn(escHTML(w.hanzi))}</div>
-         <div class="wk-actions">
-           <button class="btn wk-bad" data-wk-no="1">忘了</button>
-           <button class="btn primary" data-wk-yes="1">記得</button>
-         </div>`
-      : `<p class="py" style="text-align:center">先想一想它的意思，再按「顯示意思」。</p>
-         <div class="finish"><button class="btn primary" data-wk-show="1">顯示意思</button></div>`;
+    let body;
+    if (wk.phase === "ask") {
+      body = `<p class="py" style="text-align:center">你還記得這個字嗎？</p>
+        <div class="wk-actions">
+          <button class="btn wk-bad" data-wk-no="1">忘了</button>
+          <button class="btn primary" data-wk-yes="1">記得</button>
+        </div>`;
+    } else if (wk.phase === "test") {
+      body = `<input id="wkInput" lang="zh-TW" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="在這裡輸入這個字">
+        <p class="py" style="margin:12px 0 0">選出正確的意思：</p>
+        ${wk.opts.map((o, i) => `<button class="option ${wk.sel === i ? "sel" : ""}" data-wk-opt="${i}">${escHTML(o)}</button>`).join("")}
+        <div class="finish"><button class="btn primary" data-wk-check="1">確認</button></div>`;
+    } else {
+      const r = wk.result;
+      const detail = r.forgot
+        ? "沒關係，這個字已放回「待複習」。"
+        : `${r.typedOK ? "✓" : "✗"} 書寫　${r.meaningOK ? "✓" : "✗"} 意思　—　${r.pass ? "通過！" : "沒通過，已放回「待複習」。"}`;
+      body = `<p class="body" style="text-align:center;font-weight:500">${detail}</p>
+        <div class="py big" style="text-align:center;margin-top:12px">${escHTML(w.pinyin || "")}</div>
+        <div class="note"><small>意思</small><p>${escHTML(w.meaning || "")}</p></div>
+        <div style="text-align:center;margin-top:12px">${speakBtn(escHTML(w.hanzi))}</div>
+        <div class="finish"><button class="btn primary" data-wk-next="1">${wk.i === wk.items.length - 1 ? "完成" : "下一題"}</button></div>`;
+    }
     $("weekly").innerHTML = `
       <h2>每週複習</h2>
       <p class="py">第 ${wk.i + 1} / ${wk.items.length} 題${wk.total > wk.items.length ? `（共 ${wk.total} 個，這次先複習 ${wk.items.length} 個）` : ""}</p>
@@ -420,24 +451,62 @@
         <div class="hanzi" style="font-size:${w.hanzi.length > 2 ? 64 : 104}px">${escHTML(w.hanzi)}</div>
         <span class="due-tag">超過一週沒複習了，你應該認得它</span>
       </div>
-      ${back}
+      ${body}
       <p id="wkMsg" class="py" style="text-align:center"></p>`;
   }
 
-  async function answerWeekly(ok) {
+  // 記得: only now the writing + meaning test appears
+  function wkStartTest() {
+    if (!wk || wk.phase !== "ask") return;
+    wk.opts = makeOptions(wk.items[wk.i]);
+    wk.sel = -1;
+    wk.phase = "test";
+    drawWeekly();
+    const el = $("wkInput");
+    if (el) el.focus();
+  }
+
+  // Saves the result (pass = renew the date, otherwise back to the "to review" pile)
+  async function wkFinishItem(pass, info) {
     if (!wk || wk.busy) return;
     wk.busy = true;
     const w = wk.items[wk.i];
-    const { error } = await sb.rpc("recall_word", { p_code: w.code, p_ok: ok });
+    const { error } = await sb.rpc("recall_word", { p_code: w.code, p_ok: pass });
     wk.busy = false;
     if (error) {
       const m = $("wkMsg");
       if (m) m.textContent = "❌ 無法儲存：" + error.message + SQL_HINT_W;
       return;
     }
-    if (ok) wk.yes++; else wk.no++;
+    if (pass) wk.yes++; else wk.no++;
+    wk.result = { pass, ...info };
+    wk.phase = "reveal";
+    drawWeekly();
+  }
+
+  function wkForgot() {
+    if (!wk || wk.phase !== "ask") return;
+    wkFinishItem(false, { forgot: true });
+  }
+
+  function wkCheck() {
+    if (!wk || wk.phase !== "test") return;
+    const w = wk.items[wk.i];
+    const typed = $("wkInput").value;
+    const msg = $("wkMsg");
+    if (!clean(typed)) { msg.textContent = "請先輸入這個字。"; return; }
+    if (wk.sel < 0) { msg.textContent = "請選一個意思。"; return; }
+    const typedOK = clean(typed) === clean(w.hanzi);
+    const meaningOK = wk.opts[wk.sel] === String(w.meaning || "").trim();
+    wkFinishItem(typedOK && meaningOK, { typedOK, meaningOK });
+  }
+
+  function wkNext() {
+    if (!wk || wk.phase !== "reveal") return;
     wk.i++;
-    wk.shown = false;
+    wk.phase = "ask";
+    wk.sel = -1;
+    wk.result = null;
     if (wk.i < wk.items.length) drawWeekly(); else finishWeekly();
   }
 
@@ -447,15 +516,22 @@
     $("weekly").innerHTML = `
       <h2>每週複習完成</h2>
       <div class="rs-score">${wk.yes} / ${wk.items.length}</div>
-      <p class="py" style="text-align:center">記得 ${wk.yes} 個；忘了 ${wk.no} 個${wk.no ? "（已放回「待複習」）" : ""}。</p>
+      <p class="py" style="text-align:center">通過 ${wk.yes} 個；沒通過 ${wk.no} 個${wk.no ? "（已放回「待複習」）" : ""}。</p>
       ${left > 0 ? `<div class="finish"><button class="btn primary" data-go="weekly">繼續複習剩下的 ${left} 個</button></div>` : ""}`;
   }
 
   /* ---------- Events ---------- */
   document.addEventListener("click", e => {
-    if (e.target.closest("[data-wk-show]")) { if (wk) { wk.shown = true; drawWeekly(); } return; }
-    if (e.target.closest("[data-wk-yes]")) { answerWeekly(true); return; }
-    if (e.target.closest("[data-wk-no]")) { answerWeekly(false); return; }
+    if (e.target.closest("[data-wk-yes]")) { wkStartTest(); return; }
+    if (e.target.closest("[data-wk-no]")) { wkForgot(); return; }
+    if (e.target.closest("[data-wk-check]")) { wkCheck(); return; }
+    if (e.target.closest("[data-wk-next]")) { wkNext(); return; }
+    const wo = e.target.closest("[data-wk-opt]");
+    if (wo && wk) {
+      wk.sel = Number(wo.dataset.wkOpt);
+      document.querySelectorAll("[data-wk-opt]").forEach(b => b.classList.toggle("sel", b === wo));
+      return;
+    }
     if (e.target.closest("[data-ex-manual]")) {
       const b = $("exManualBox");
       b.hidden = !b.hidden;
@@ -475,6 +551,7 @@
     if (e.key !== "Enter" || e.isComposing) return;
     if (e.target.id === "exInput") exNext();
     if (e.target.id === "exManualIn") exManualCheck();
+    if (e.target.id === "wkInput") wkCheck();
   });
 
   refreshDue();   // the app starts on the home screen
