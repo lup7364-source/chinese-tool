@@ -11,6 +11,8 @@
     baseSetScreen(name);
     if (name === "dashboard") openDashboard();
     if (name === "exam") openExam();
+    if (name === "weekly") openWeekly();
+    if (name === "home") refreshDue();
   };
 
   /* =====================================================================
@@ -202,6 +204,7 @@
       <div class="exbar"><i style="width:${Math.round(100 * ex.i / ex.items.length)}%"></i></div>
       <div class="hero">
         <div class="hanzi" style="font-size:${q.hanzi.length > 2 ? 64 : 104}px">${escHTML(q.hanzi)}</div>
+        <div class="exmean">${escHTML(q.meaning || "")}</div>
       </div>
       <input id="exInput" lang="zh-TW" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="在這裡輸入這個字">
       <div class="finish">
@@ -308,17 +311,12 @@
       const { error } = await sb.rpc("save_exam", {
         p_total: res.length,
         p_passed: passed.length,
-        p_failed: failed.map(r => r.q.code)
+        p_failed: failed.map(r => r.q.code),
+        p_passed_codes: passed.map(r => r.q.code)
       });
       if (error) throw error;
       $("exSave").textContent = failed.length ? "結果已儲存。" : "結果已儲存。";
-      // If every word had been finished before, the vocabulary screen was empty: load the returned words
-      if (failed.length && !word) {
-        try {
-          const w = await loadCurrent();
-          if (w) { word = w; step = 0; stageMsg = ""; $("tabs").hidden = false; $("stepbar").hidden = false; }
-        } catch (e) { /* the vocabulary screen will retry on reload */ }
-      }
+      await afterReviewChange();
     } catch (err) {
       const el = $("exSave");
       if (el) el.textContent = "❌ 無法儲存：" + err.message + SQL_HINT;
@@ -340,8 +338,124 @@
     }
   }
 
+  /* =====================================================================
+     WEEKLY REVIEW: reviewed words come back after 7 days
+     ===================================================================== */
+  const DAY = 86400000;
+  const SQL_HINT_W = "（如果是新功能，請先在 Supabase 執行 weekly.sql）";
+
+  // After reviews change: refresh the red marks and, if the vocabulary screen was
+  // empty (everything finished), load a word that went back to the pile
+  async function afterReviewChange() {
+    lexPromise = null;
+    if (!word) {
+      try {
+        const w = await loadCurrent();
+        if (w) { word = w; step = 0; stageMsg = ""; $("tabs").hidden = false; $("stepbar").hidden = false; }
+      } catch (e) { /* the vocabulary screen will retry on reload */ }
+    }
+  }
+
+  // Reviewed words whose last review (or recall) was 7+ days ago, oldest first
+  async function fetchDue() {
+    const { data, error } = await sb.from("words")
+      .select("code,hanzi,pinyin,meaning,reviewed_at,recalled_at")
+      .not("reviewed_at", "is", null);
+    if (error) throw error;
+    const cutoff = Date.now() - 7 * DAY;
+    return data
+      .map(w => ({ ...w, last: Math.max(+new Date(w.reviewed_at), w.recalled_at ? +new Date(w.recalled_at) : 0) }))
+      .filter(w => w.last <= cutoff)
+      .sort((a, b) => a.last - b.last);
+  }
+
+  async function refreshDue() {
+    const box = $("dueBox");
+    if (!box) return;
+    try {
+      const due = await fetchDue();
+      box.innerHTML = due.length
+        ? `<button class="due-banner" data-go="weekly"><b>${due.length}</b> 個單字該複習了<small>超過一週沒有複習，你應該已經認得它們</small></button>`
+        : "";
+    } catch (e) { box.innerHTML = ""; }
+  }
+
+  let wk = null;   // { items, total, i, shown, yes, no, busy }
+
+  async function openWeekly() {
+    wk = null;
+    const box = $("weekly");
+    box.textContent = "載入中…";
+    try {
+      const due = await fetchDue();
+      wk = { items: due.slice(0, EXAM_SIZE), total: due.length, i: 0, shown: false, yes: 0, no: 0, busy: false };
+    } catch (err) {
+      box.innerHTML = `<h2>每週複習</h2><p class="body">無法載入：${escHTML(err.message)}</p><p class="py">${SQL_HINT_W}</p>`;
+      return;
+    }
+    if (!wk.items.length) {
+      box.innerHTML = `<h2>每週複習</h2><p class="body">目前沒有需要複習的單字，太棒了！</p>`;
+      return;
+    }
+    drawWeekly();
+  }
+
+  function drawWeekly() {
+    const w = wk.items[wk.i];
+    const back = wk.shown
+      ? `<div class="py big" style="text-align:center">${escHTML(w.pinyin || "")}</div>
+         <div class="note"><small>意思</small><p>${escHTML(w.meaning || "")}</p></div>
+         <div style="text-align:center;margin-top:12px">${speakBtn(escHTML(w.hanzi))}</div>
+         <div class="wk-actions">
+           <button class="btn wk-bad" data-wk-no="1">忘了</button>
+           <button class="btn primary" data-wk-yes="1">記得</button>
+         </div>`
+      : `<p class="py" style="text-align:center">先想一想它的意思，再按「顯示意思」。</p>
+         <div class="finish"><button class="btn primary" data-wk-show="1">顯示意思</button></div>`;
+    $("weekly").innerHTML = `
+      <h2>每週複習</h2>
+      <p class="py">第 ${wk.i + 1} / ${wk.items.length} 題${wk.total > wk.items.length ? `（共 ${wk.total} 個，這次先複習 ${wk.items.length} 個）` : ""}</p>
+      <div class="exbar"><i style="width:${Math.round(100 * wk.i / wk.items.length)}%"></i></div>
+      <div class="hero">
+        <div class="hanzi" style="font-size:${w.hanzi.length > 2 ? 64 : 104}px">${escHTML(w.hanzi)}</div>
+        <span class="due-tag">超過一週沒複習了，你應該認得它</span>
+      </div>
+      ${back}
+      <p id="wkMsg" class="py" style="text-align:center"></p>`;
+  }
+
+  async function answerWeekly(ok) {
+    if (!wk || wk.busy) return;
+    wk.busy = true;
+    const w = wk.items[wk.i];
+    const { error } = await sb.rpc("recall_word", { p_code: w.code, p_ok: ok });
+    wk.busy = false;
+    if (error) {
+      const m = $("wkMsg");
+      if (m) m.textContent = "❌ 無法儲存：" + error.message + SQL_HINT_W;
+      return;
+    }
+    if (ok) wk.yes++; else wk.no++;
+    wk.i++;
+    wk.shown = false;
+    if (wk.i < wk.items.length) drawWeekly(); else finishWeekly();
+  }
+
+  async function finishWeekly() {
+    await afterReviewChange();
+    const left = wk.total - wk.items.length;
+    $("weekly").innerHTML = `
+      <h2>每週複習完成</h2>
+      <div class="rs-score">${wk.yes} / ${wk.items.length}</div>
+      <p class="py" style="text-align:center">記得 ${wk.yes} 個；忘了 ${wk.no} 個${wk.no ? "（已放回「待複習」）" : ""}。</p>
+      ${left > 0 ? `<div class="finish"><button class="btn primary" data-go="weekly">繼續複習剩下的 ${left} 個</button></div>` : ""}`;
+  }
+
   /* ---------- Events ---------- */
   document.addEventListener("click", e => {
+    if (e.target.closest("[data-wk-show]")) { if (wk) { wk.shown = true; drawWeekly(); } return; }
+    if (e.target.closest("[data-wk-yes]")) { answerWeekly(true); return; }
+    if (e.target.closest("[data-wk-no]")) { answerWeekly(false); return; }
     if (e.target.closest("[data-ex-manual]")) {
       const b = $("exManualBox");
       b.hidden = !b.hidden;
@@ -362,4 +476,6 @@
     if (e.target.id === "exInput") exNext();
     if (e.target.id === "exManualIn") exManualCheck();
   });
+
+  refreshDue();   // the app starts on the home screen
 })();

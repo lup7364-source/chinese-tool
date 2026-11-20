@@ -42,3 +42,35 @@ body[data-screen="exam"] #addBox, body[data-screen="exam"] #phraseBox { display:
 #exInput { text-align: center; font-size: 28px; margin-top: 14px; }
 .finish #exMsg { color: var(--ink); font-weight: 500; margin: 14px 0 4px; }
 .rs-score { font-size: 64px; font-weight: 700; text-align: center; margin: 8px 0; }
+
+/* ===== Weekly review + red "you should know this" marks ===== */
+#weekly { display: none; }
+body[data-screen="weekly"] #weekly { display: block; }
+body[data-screen="weekly"] #modes, body[data-screen="weekly"] #tabs, body[data-screen="weekly"] #stage,
+body[data-screen="weekly"] #stepbar, body[data-screen="weekly"] #reader,
+body[data-screen="weekly"] #addBox, body[data-screen="weekly"] #phraseBox { display: none !important; }
+
+/* Words you already reviewed, inside any text */
+.w.learned { color: #c0392b; background: rgba(214, 69, 69, 0.13); }
+.lg-learned { color: #c0392b; background: rgba(214, 69, 69, 0.13); border-radius: 4px; padding: 0 4px; }
+.lk-tag.learned { background: #d64545; }
+
+/* Home banner when words are due */
+.due-banner {
+  display: block; width: 100%; text-align: left; border: 0; border-radius: 18px;
+  padding: 14px 16px; margin: 4px 0 8px; font: inherit; cursor: pointer;
+  background: rgba(214, 69, 69, 0.12); color: var(--ink);
+}
+.due-banner b { color: #d64545; font-size: 26px; margin-right: 6px; }
+.due-banner small { display: block; color: var(--muted); }
+
+.due-tag {
+  display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 999px;
+  background: rgba(214, 69, 69, 0.14); color: #d64545; font-size: 13px; font-weight: 500;
+}
+.wk-actions { display: flex; gap: 10px; margin-top: 18px; }
+.wk-actions .btn { flex: 1; }
+.btn.wk-bad { background: rgba(214, 69, 69, 0.14); color: #d64545; }
+
+/* Exam: meaning under the character */
+.exmean { text-align: center; font-size: 20px; margin: 4px 0 6px; }

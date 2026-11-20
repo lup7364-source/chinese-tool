@@ -342,6 +342,8 @@ async function submitPin() {
     return;
   }
   localStorage.removeItem("spoken");
+  lexPromise = null;       // the word you just confirmed now counts as learned (red)
+  await loadLexicon();
   if (phr) {
     localStorage.removeItem("known:" + code);
     if (!data.next) { showPhraseDone(); window.scrollTo(0, 0); return; }
@@ -1276,6 +1278,7 @@ $("pPrevStep").onclick = () => { if (pStep > 0) { pStep--; renderPhrases(); } };
 /* ---------- Word lookup: click a word for pinyin + meaning, unknown words in color ---------- */
 let lex = new Map();     // every word, phrase and expression that is in your database
 let lexMax = 1;
+let learned = new Set();   // words and phrases you already reviewed (shown in red)
 let lexOk = false;
 let lexPromise = null;
 
@@ -1295,9 +1298,9 @@ function loadLexicon() {
   lexPromise = (async () => {
     try {
       const [w, pv, ph, ex] = await Promise.all([
-        fetchAll("words", "hanzi,pinyin,meaning"),
+        fetchAll("words", "hanzi,pinyin,meaning,reviewed_at"),
         fetchAll("phrase_vocab", "word,pinyin,meaning"),
-        fetchAll("phrases", "phrase,pinyin,explanation_en"),
+        fetchAll("phrases", "phrase,pinyin,explanation_en,reviewed_at"),
         fetchAll("expressions", "zh,pinyin,en")
       ]);
       const m = new Map();
@@ -1309,6 +1312,10 @@ function loadLexicon() {
       pv.forEach(r => add(r.word, r.pinyin, r.meaning));
       ph.forEach(r => add(r.phrase, r.pinyin, r.explanation_en));
       ex.forEach(r => add(r.zh, r.pinyin, r.en));
+      const L = new Set();
+      w.forEach(r => { if (r.reviewed_at && r.hanzi) L.add(r.hanzi.trim()); });
+      ph.forEach(r => { if (r.reviewed_at && r.phrase) L.add(r.phrase.trim()); });
+      learned = L;
       lex = m;
       lexMax = Math.max(1, ...[...m.keys()].map(k => k.length));
       lexOk = true;
@@ -1327,7 +1334,7 @@ const segmenter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segme
 
 // Inside a chunk that is not a known word, still pick out your own multi-character words
 function classify(t) {
-  if (lex.has(t)) return [{ t, k: "known" }];
+  if (lex.has(t)) return [{ t, k: learned.has(t) ? "learned" : "known" }];
   if (COMMON.has(t)) return [{ t, k: "common" }];
   const res = [];
   let rest = "", i = 0;
@@ -1338,7 +1345,7 @@ function classify(t) {
       const c = t.substr(i, L);
       if (lex.has(c)) { hit = c; break; }
     }
-    if (hit) { flush(); res.push({ t: hit, k: "known" }); i += hit.length; }
+    if (hit) { flush(); res.push({ t: hit, k: learned.has(hit) ? "learned" : "known" }); i += hit.length; }
     else { rest += t[i]; i++; }
   }
   flush();
@@ -1366,7 +1373,7 @@ const annotateBold = text => String(text).split("**")
   .map((seg, i) => i % 2 ? `<strong>${annotate(seg)}</strong>` : annotate(seg)).join("");
 const zhRowA = t => `<div class="item"><div class="row"><div class="zh">${annotate(t)}</div>${speakBtn(escHTML(t))}</div></div>`;
 const legendHTML = () => lexOk
-  ? `<p class="legend"><span class="lg-unk">橘色</span> ＝ 資料庫裡沒有的詞。點一下任何詞，可以看拼音和意思。</p>`
+  ? `<p class="legend"><span class="lg-learned">紅色</span> ＝ 你已經學過，應該知道意思；<span class="lg-unk">橘色</span> ＝ 資料庫裡沒有的詞。點一下任何詞，可以看拼音和意思。</p>`
   : `<p class="legend">點一下任何詞，可以看拼音和意思。</p>`;
 
 async function translateWord(w) {
@@ -1398,7 +1405,7 @@ async function showLookup(w) {
     <div class="lk-row"><span class="lk-w">${escHTML(w)}</span>${speakBtn(escHTML(w))}</div>
     <div class="lk-py">${escHTML(py)}</div>
     <div class="lk-mean" id="lkMean">${info && info.meaning ? escHTML(info.meaning) : "查詢中…"}</div>
-    <div class="lk-foot">${info ? "<span class='lk-tag'>資料庫裡有</span>" : "<span class='lk-tag unk'>資料庫裡沒有</span>"}
+    <div class="lk-foot">${learned.has(w) ? "<span class='lk-tag learned'>你已經學過了</span>" : info ? "<span class='lk-tag'>資料庫裡有</span>" : "<span class='lk-tag unk'>資料庫裡沒有</span>"}
       <a href="${gt}" target="_blank" rel="noopener">在 Google 翻譯開啟</a></div>`;
   if (info && info.meaning) return;
   const m = await translateWord(w);
