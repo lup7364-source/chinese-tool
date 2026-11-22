@@ -552,7 +552,49 @@
     if (e.target.id === "exInput") exNext();
     if (e.target.id === "exManualIn") exManualCheck();
     if (e.target.id === "wkInput") wkCheck();
+    if (e.target.id === "aurl") fetchArticleFromUrl();
   });
+
+  /* =====================================================================
+     ARTICLE FROM A URL (uses the Supabase Edge Function "fetch-article")
+     The text arrives in the same editable form used for pasted articles, so it
+     works as the preview: nothing is saved until you press "儲存文章".
+     ===================================================================== */
+  const aFetchBtn = $("aFetchBtn");
+  async function fetchArticleFromUrl() {
+    const status = $("aStatus");
+    if (editingArticle) { status.textContent = "正在編輯文章，請先按「取消編輯」。"; return; }
+    const url = $("aurl").value.trim();
+    if (!/^https?:\/\/\S+$/i.test(url)) { status.textContent = "❌ 請貼上完整的網址（以 https:// 開頭）。"; return; }
+
+    aFetchBtn.disabled = true;
+    status.textContent = "擷取中…（可能需要幾秒鐘）";
+    try {
+      const { data, error } = await sb.functions.invoke("fetch-article", { body: { url } });
+      if (error) {
+        let msg = error.message || "未知錯誤";
+        try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) { /* no JSON body */ }
+        if (/not found|404|Failed to send/i.test(msg)) msg += "（請確認已在 Supabase 部署 fetch-article 函式）";
+        throw new Error(msg);
+      }
+      if (!data || data.error) throw new Error((data && data.error) || "沒有收到內容");
+
+      // The site is in Simplified Chinese: convert to Traditional like the rest of the app
+      const paras = (data.paragraphs || []).map(p => tw(p));
+      $("aForm").innerHTML = articleFormHTML({ title: tw(data.title || ""), body: paras.join("\n") });
+      $("aSaveBtn").hidden = false;
+      const bad = validateArticleForm();
+      status.textContent += `　以上是擷取到的預覽（${data.chars} 個中文字，已轉成繁體）。可以直接修改，確認後按「儲存文章」。`;
+      if (!bad) $("aForm").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) {
+      $("aForm").innerHTML = "";
+      $("aSaveBtn").hidden = true;
+      status.textContent = "❌ " + err.message;
+    } finally {
+      aFetchBtn.disabled = false;
+    }
+  }
+  if (aFetchBtn) aFetchBtn.onclick = fetchArticleFromUrl;
 
   refreshDue();   // the app starts on the home screen
 })();

@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=22">
-  <link rel="stylesheet" href="extra.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="extra.css?v=23">
 </head>
 <body data-screen="home">
   <div id="app">
@@ -93,6 +93,10 @@
 
       <div class="card" id="articleBox" hidden>
         <h2 id="aHead">新增文章</h2>
+        <label class="lbl">從網址新增：貼上文章連結，會自動擷取內文，並先顯示預覽</label>
+        <input id="aurl" type="url" inputmode="url" autocomplete="off" placeholder="https://www.dw.com/zh/...">
+        <button id="aFetchBtn" class="btn primary">從網址擷取</button>
+        <label class="lbl">或者直接貼上整篇文章：</label>
         <textarea id="araw" rows="12" placeholder="貼上整篇文章（第一行是標題，下面是內文，每一段一行）"></textarea>
         <button id="aAnalyzeBtn" class="btn primary">分析</button>
         <div id="aForm"></div>
@@ -110,10 +114,10 @@
   <div id="lookup" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=22"></script>
+  <script src="config.js?v=23"></script>
   <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3/dist/index.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
-  <script src="app.js?v=22"></script>
-  <script src="extra.js?v=22"></script>
+  <script src="app.js?v=23"></script>
+  <script src="extra.js?v=23"></script>
 </body>
 </html>
