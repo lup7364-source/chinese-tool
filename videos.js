@@ -43,6 +43,8 @@
   let noteTimer = null;
   let lastSaved = 0;
   let ended = false;
+  let listTab = "unseen";   // which list is open: "unseen" or "seen"
+  let listNote = "";        // one-time message shown above the list
 
   const curVideo = () => vids.find(v => v.code === code);
 
@@ -116,8 +118,9 @@
   function cardHTML(v) {
     const pos = v.finished ? 0 : (v.position_seconds || 0);
     const dur = v.duration_seconds || 0;
-    const pct = v.finished ? 100 : dur ? Math.min(100, Math.round(100 * pos / dur)) : 0;
-    const status = v.finished ? "已看完" : pos > 0 ? `看到 ${fmt(pos)}${dur ? " / " + fmt(dur) : ""}` : "還沒開始";
+    const pct = v.watched_at || v.finished ? 100 : dur ? Math.min(100, Math.round(100 * pos / dur)) : 0;
+    const status = v.watched_at ? `已看完・${new Date(v.watched_at).toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" })}`
+      : v.finished ? "播放完畢" : pos > 0 ? `看到 ${fmt(pos)}${dur ? " / " + fmt(dur) : ""}` : "還沒開始";
     const n = vwords.filter(r => r.video_code === v.code).length;
     const pend = pendingList(v.code).length;
     return `<button class="plist vcard" data-vd-open="${escHTML(v.code)}">
@@ -131,6 +134,12 @@
   }
 
   function drawList() {
+    const seen = listTab === "seen";
+    const shown = vids.filter(v => (seen ? v.watched_at : !v.watched_at));
+    if (seen) shown.sort((x, y) => String(y.watched_at).localeCompare(String(x.watched_at)));   // newest first
+    const nSeen = vids.filter(v => v.watched_at).length;
+    const note = listNote;
+    listNote = "";
     $("videos").innerHTML = `
       <h2>影片</h2>
       <label class="lbl">貼上 YouTube 影片網址</label>
@@ -138,8 +147,13 @@
         <input id="vdUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=...">
         <button class="btn primary" data-vd-add="1">新增</button>
       </div>
-      <p id="vdMsg" class="py"></p>
-      <section class="blk">${vids.length ? vids.map(cardHTML).join("") : `<p class="body">還沒有影片。貼上 YouTube 網址，新增第一部。</p>`}</section>
+      <p id="vdMsg" class="py">${escHTML(note)}</p>
+      <div class="subtabs">
+        <button class="subtab ${seen ? "" : "active"}" data-vd-tab="unseen">未看完（${vids.length - nSeen}）</button>
+        <button class="subtab ${seen ? "active" : ""}" data-vd-tab="seen">已看完（${nSeen}）</button>
+      </div>
+      <section>${shown.length ? shown.map(cardHTML).join("")
+        : `<p class="body">${seen ? "還沒有已看完的影片。" : "沒有未看完的影片。貼上網址新增一部。"}</p>`}</section>
       <section id="vdPending" class="blk"></section>`;
     drawPending();
   }
@@ -165,7 +179,7 @@
      ===================================================================== */
   const resumeText = (v, pos) =>
     pos > 5 ? `上次看到 ${fmt(pos)}，播放器已跳到這裡，按播放就能繼續。`
-    : v.finished ? "這部影片已經看完，可以重看。" : "還沒開始看。";
+    : v.finished ? "這部影片已經播放完畢，可以重看。" : "還沒開始看。";
 
   async function openWatch(c) {
     leaveVideo();
@@ -178,12 +192,15 @@
 
     $("videos").innerHTML = `
       <button class="btn ghost" data-vd-back="1">‹ 影片列表</button>
-      <h2 id="vdTitle" style="margin-top:14px">${escHTML(v.title || "YouTube 影片")}</h2>
+      <div id="vdTitleBox" class="vtitle">${titleHTML(v)}</div>
       <div class="vplayer"><div id="ytPlayer"></div></div>
       <p id="vdResume" class="py">${escHTML(resumeText(v, pos))}</p>
       <div class="vbar">
         <button class="btn primary" data-vd-pause="1">⏸ 暫停並儲存進度</button>
         ${pos > 5 ? `<button class="btn ghost" data-vd-restart="1">從頭開始</button>` : ""}
+        ${v.watched_at
+          ? `<button class="btn ghost" data-vd-unwatch="1">↩ 標記為未看完</button>`
+          : `<button class="btn vdone" data-vd-watched="1">✓ 標記為已看完</button>`}
         <a class="btn ghost" href="${escHTML(v.url)}" target="_blank" rel="noopener">在 YouTube 開啟</a>
       </div>
       <p id="vdSaved" class="py"></p>
@@ -299,13 +316,13 @@
     Object.assign(v, patch);
     await sb.from("videos").update(patch).eq("code", v.code);
     const el = $("vdSaved");
-    if (el) el.textContent = "✓ 這部影片已看完。";
+    if (el) el.textContent = "✓ 這部影片播放完畢。看完了就按「標記為已看完」，它會移到「已看完」。";
   }
 
   async function pauseAndSave() {
     if (!player) return;
     try { player.pauseVideo(); } catch (e) { /* ignore */ }
-    if (ended) { const el = $("vdSaved"); if (el) el.textContent = "這部影片已經看完了。"; return; }
+    if (ended) { const el = $("vdSaved"); if (el) el.textContent = "這部影片已經播放完畢。"; return; }
     await saveProgress(true);
   }
 
@@ -325,6 +342,63 @@
       try { player.destroy(); } catch (e) { /* ignore */ }
       player = null;
     }
+  }
+
+  /* ---------- title ---------- */
+  const titleHTML = v => `<h2 id="vdTitle">${escHTML(v.title || "YouTube 影片")}</h2>
+    <button class="btn ghost" data-vd-tedit="1">✎ 編輯標題</button>`;
+
+  function editTitle() {
+    const v = curVideo(), box = $("vdTitleBox");
+    if (!v || !box) return;
+    box.innerHTML = `<input id="vdTitleIn" value="${escHTML(v.title || "")}" placeholder="影片標題" autocomplete="off">
+      <div class="vbar">
+        <button class="btn primary" data-vd-tsave="1">儲存</button>
+        <button class="btn ghost" data-vd-tcancel="1">取消</button>
+      </div>
+      <small class="err" id="vdTitleErr"></small>`;
+    const input = $("vdTitleIn");
+    input.focus();
+    input.select();
+  }
+
+  function cancelTitle() {
+    const v = curVideo(), box = $("vdTitleBox");
+    if (v && box) box.innerHTML = titleHTML(v);
+  }
+
+  async function saveTitle() {
+    const v = curVideo(), input = $("vdTitleIn"), err = $("vdTitleErr");
+    if (!v || !input) return;
+    const title = input.value.trim();
+    if (!title) { err.textContent = "標題不能空白。"; return; }
+    if (title.length > 200) { err.textContent = "標題太長了（最多 200 字）。"; return; }
+    if (title === v.title) { cancelTitle(); return; }
+    const { error } = await sb.from("videos").update({ title }).eq("code", v.code);
+    if (error) { err.textContent = "❌ " + error.message; return; }
+    v.title = title;
+    cancelTitle();
+  }
+
+  /* ---------- mark as watched / not watched ---------- */
+  async function markWatched(flag) {
+    const v = curVideo();
+    if (!v) return;
+    const btn = document.querySelector("[data-vd-watched], [data-vd-unwatch]");
+    if (btn) btn.disabled = true;
+    const watched_at = flag ? new Date().toISOString() : null;
+    const { error } = await sb.from("videos").update({ watched_at }).eq("code", v.code);
+    if (error) {
+      if (btn) btn.disabled = false;
+      const el = $("vdSaved");
+      if (el) el.textContent = "❌ 無法儲存：" + error.message + "（如果是新功能，請先在 Supabase 執行 videos-watched.sql）";
+      return;
+    }
+    v.watched_at = watched_at;
+    const name = v.title || "這部影片";
+    listNote = flag ? `已把「${name}」移到「已看完」。` : `已把「${name}」放回「未看完」。`;
+    listTab = "unseen";
+    backToList();   // also saves the notes and the progress
   }
 
   function backToList() {
@@ -528,6 +602,13 @@
     const open = t.closest("[data-vd-open]");
     if (open) { openWatch(open.dataset.vdOpen); return; }
     if (t.closest("[data-vd-back]")) { backToList(); return; }
+    const tab = t.closest("[data-vd-tab]");
+    if (tab) { listTab = tab.dataset.vdTab; drawList(); return; }
+    if (t.closest("[data-vd-watched]")) { markWatched(true); return; }
+    if (t.closest("[data-vd-unwatch]")) { markWatched(false); return; }
+    if (t.closest("[data-vd-tedit]")) { editTitle(); return; }
+    if (t.closest("[data-vd-tsave]")) { saveTitle(); return; }
+    if (t.closest("[data-vd-tcancel]")) { cancelTitle(); return; }
     if (t.closest("[data-vd-pause]")) { pauseAndSave(); return; }
     if (t.closest("[data-vd-restart]")) { restartVideo(); return; }
     if (t.closest("[data-vd-stamp]")) { insertStamp(); return; }
@@ -577,7 +658,9 @@
   });
 
   document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && e.target.id === "vdTitleIn") { cancelTitle(); return; }
     if (e.key !== "Enter" || e.isComposing) return;
+    if (e.target.id === "vdTitleIn") saveTitle();
     if (e.target.id === "vdUrl") addVideo();
     if (e.target.id === "vdWordIn") addWord();
   });
