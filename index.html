@@ -7,8 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=23">
-  <link rel="stylesheet" href="extra.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="extra.css?v=24">
+  <link rel="stylesheet" href="videos.css?v=24">
 </head>
 <body data-screen="home">
   <div id="app">
@@ -23,6 +24,7 @@
       <button class="bigchoice" data-go="vocab"><span class="zh">單字</span><small>Vocabulary</small></button>
       <button class="bigchoice alt" data-go="phrases"><span class="zh">成語</span><small>Phrases</small></button>
       <button class="bigchoice outline" data-go="articles"><span class="zh">文章</span><small>Articles</small></button>
+      <button class="bigchoice soft" data-go="videos"><span class="zh">影片</span><small>Videos</small></button>
       <button class="bigchoice soft" data-go="exam"><span class="zh">考試</span><small>Exam</small></button>
       <button class="bigchoice soft" data-go="dashboard"><span class="zh">儀表板</span><small>Dashboard</small></button>
     </section>
@@ -43,6 +45,8 @@
     <main id="exam" class="card">載入中…</main>
 
     <main id="weekly" class="card">載入中…</main>
+
+    <main id="videos" class="card">載入中…</main>
 
     <section id="articles">
       <main id="abody" class="card">載入中…</main>
@@ -114,10 +118,11 @@
   <div id="lookup" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=23"></script>
+  <script src="config.js?v=24"></script>
   <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3/dist/index.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
-  <script src="app.js?v=23"></script>
-  <script src="extra.js?v=23"></script>
+  <script src="app.js?v=24"></script>
+  <script src="extra.js?v=24"></script>
+  <script src="videos.js?v=24"></script>
 </body>
 </html>

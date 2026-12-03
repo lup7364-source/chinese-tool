@@ -1,0 +1,44 @@
+/* ===== Videos screen ===== */
+#videos { display: none; }
+body[data-screen="videos"] #videos { display: block; }
+body[data-screen="videos"] #modes, body[data-screen="videos"] #tabs, body[data-screen="videos"] #stage,
+body[data-screen="videos"] #stepbar, body[data-screen="videos"] #reader,
+body[data-screen="videos"] #addBox, body[data-screen="videos"] #phraseBox { display: none !important; }
+
+a.btn { display: inline-block; text-decoration: none; }
+
+/* Responsive 16:9 player */
+.vplayer { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 16px; overflow: hidden; margin: 12px 0 8px; }
+.vplayer iframe, .vplayer > div { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.vbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.vbar .btn { margin: 0; }
+
+.vadd { display: flex; gap: 8px; align-items: center; }
+.vadd input { margin: 0; flex: 1; min-width: 0; }
+.vadd .btn { flex: none; }
+
+#vdNotes { min-height: 160px; margin-top: 10px; }
+
+/* Video cards */
+.vprog { display: block; height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.vprog i { display: block; height: 100%; background: var(--blue); }
+
+/* Words collected from a video */
+.vwrow { display: flex; align-items: center; gap: 10px; background: var(--soft); border-radius: 14px; padding: 10px 14px; margin-bottom: 8px; }
+.vwrow .zh { font-size: 22px; }
+.vtag { border-radius: 999px; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
+.vtag.ok { background: rgba(46, 158, 107, 0.16); color: #2e9e6b; }
+.vtag.pend { background: rgba(214, 69, 69, 0.14); color: #d64545; }
+.vtime { border: 0; background: var(--tint); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.vdel { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 4px; }
+
+/* Pending to add */
+.vchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.vchip {
+  border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 20px; cursor: pointer;
+  background: rgba(214, 69, 69, 0.12); color: #c0392b;
+}
+.vchip.active { background: #d64545; color: var(--white); }
+.pform { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--soft); box-shadow: inset 0 0 0 2px rgba(214, 69, 69, 0.35); }
+.pform h3 { color: var(--ink); }
