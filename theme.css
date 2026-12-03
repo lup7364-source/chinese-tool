@@ -189,3 +189,16 @@ textarea:focus, input:focus { outline: 3px solid rgba(31, 61, 158, 0.25); border
 
 /* ---------- footer ---------- */
 footer a { color: var(--cobalt); font-weight: 600; }
+
+/* ---------- home: buttons in a grid (2 columns) instead of a list ---------- */
+body[data-screen="home"] #home {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+#home h2, #home #dueBox { grid-column: 1 / -1; margin-bottom: 0; }
+#home #dueBox:empty { display: none; }
+#home .bigchoice {
+  margin-top: 0; min-height: 150px; padding: 22px 8px; justify-content: center;
+}
+#home .bigchoice .zh { font-size: 34px; }
