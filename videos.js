@@ -492,7 +492,10 @@
 
     const info = lex.get(raw);
     if (info) {
-      msg.textContent = `✓「${raw}」已經在資料庫裡：${info.pinyin}　${info.meaning}（${learned.has(raw) ? "你已經複習過了" : "還在待複習"}）`;
+      let where = "";   // which pile it is in
+      const { data: row } = await sb.from("words").select("source").eq("hanzi", raw).maybeSingle();
+      if (row) where = row.source === "video" ? "（在「影片單字」）" : "（在「單字」）";
+      msg.textContent = `✓「${raw}」已經在資料庫裡${where}：${info.pinyin}　${info.meaning}（${learned.has(raw) ? "你已經複習過了" : "還在待複習"}）`;
       drawWords();
     } else {
       msg.textContent = `「${raw}」不在資料庫裡，已放進「待新增」。請在下面補上資料。`;
@@ -518,7 +521,7 @@
   function formHTML(h) {
     const py = typeof pinyinPro !== "undefined" ? pinyinPro.pinyin(h, { toneType: "symbol" }) : "";
     return `<div class="pform">
-      <h3>補充「${escHTML(h)}」的資料</h3>
+      <h3>補充「${escHTML(h)}」的資料（會加進「影片單字」）</h3>
       <label class="lbl">單字 Character</label>
       <input value="${escHTML(h)}" readonly>
       <label class="lbl">拼音 Pinyin（已自動填入，請檢查）</label>
@@ -535,7 +538,7 @@
       <textarea id="vf_exp" rows="4" placeholder="進入聊天室 — jìnrù liáotiānshì — to enter a chat room"></textarea>
       <small class="err" id="vfErr"></small>
       <div class="vbar">
-        <button class="btn primary" data-vd-psave="1">儲存到單字資料庫</button>
+        <button class="btn primary" data-vd-psave="1">儲存到「影片單字」</button>
         <button class="btn ghost" data-vd-plater="1">稍後再補</button>
       </div>
     </div>`;
@@ -549,7 +552,7 @@
     if (!list.length) { box.innerHTML = ""; return; }
     box.innerHTML = `
       <h3>待新增（${list.length}）</h3>
-      <p class="py">這些字還不在資料庫裡。點一個字，補上資料，就會加進你的單字。</p>
+      <p class="py">這些字還不在資料庫裡。點一個字，補上資料，就會加進「影片單字」，和你的「單字」分開複習。</p>
       <div class="vchips">${list.map(r =>
         `<button class="vchip ${r.hanzi === formFor ? "active" : ""}" data-vd-fill="${escHTML(r.hanzi)}">${escHTML(r.hanzi)}</button>`).join("")}</div>
       ${formFor ? formHTML(formFor) : ""}`;
@@ -575,7 +578,8 @@
     catch (e) { err.textContent = "❌ " + e.message; return; }
 
     err.textContent = "儲存中…";
-    const { data, error } = await sb.rpc("add_word", { p: w });
+    const origin = vwords.find(r => r.hanzi === h);   // the video this word came from
+    const { data, error } = await sb.rpc("add_video_word", { p: w, p_video: origin ? origin.video_code : null });
     if (error) {
       err.textContent = /duplicate key/i.test(error.message) ? "❌ 這個字已經在資料庫裡了。"
         : /not allowed/i.test(error.message) ? "❌ 沒有權限儲存，請確認你已經登入。"
@@ -585,11 +589,14 @@
     lexPromise = null;           // the new word is now part of the checked database
     await loadLexicon();
     formFor = null;
-    drawWords();
-    drawPending();
-    if (mode === "list") drawList();
-    const m = $("vdWordMsg");
-    if (m) m.textContent = `✅ 「${h}」已加入單字資料庫（編號 ${data}）。之後會出現在「今日單字」裡複習。`;
+    const done = `✅ 「${h}」已加入「影片單字」（編號 ${data}）。到首頁的「影片單字」就能複習，不會和「單字」混在一起。`;
+    if (mode === "list") { listNote = done; drawList(); }
+    else {
+      drawWords();
+      drawPending();
+      const m = $("vdWordMsg");
+      if (m) m.textContent = done;
+    }
   }
 
   /* =====================================================================

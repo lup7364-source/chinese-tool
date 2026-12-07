@@ -202,3 +202,7 @@ body[data-screen="home"] #home {
   margin-top: 0; min-height: 150px; padding: 22px 8px; justify-content: center;
 }
 #home .bigchoice .zh { font-size: 34px; }
+
+/* ---------- home: video words tile, and the last tile spans the full width ---------- */
+#home [data-go="vwords"]    { background: #ff9fb2; transform: rotate(-0.8deg); }
+#home [data-go="dashboard"] { grid-column: 1 / -1; min-height: 110px; }

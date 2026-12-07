@@ -50,3 +50,12 @@ a.btn { display: inline-block; text-decoration: none; }
 .vtitle .btn { flex: none; }
 .vtitle .vbar { flex: 1 1 100%; }
 .btn.vdone { background: #2e9e6b; color: var(--white); }
+
+/* ===== 影片單字: same lesson screen, separate pile ===== */
+body[data-screen="vwords"] #modes, body[data-screen="vwords"] #reader,
+body[data-screen="vwords"] #addBox, body[data-screen="vwords"] #phraseBox { display: none !important; }
+#poolBadge { display: none; }
+body[data-screen="vwords"] #poolBadge {
+  display: block; margin-bottom: 14px; padding: 10px 16px; border-radius: 20px;
+  background: #ffd1e0; color: #1f3d9e; font-size: 14px; font-weight: 600;
+}

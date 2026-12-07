@@ -73,8 +73,8 @@
       const [log, exams, wDone, wTodo, pDone] = await Promise.all([
         fetchAll("review_log", "kind,reviewed_at"),
         sb.from("exam_results").select("taken_at,total,passed").order("taken_at", { ascending: false }).limit(5),
-        countRows("words", q => q.not("reviewed_at", "is", null)),
-        countRows("words", q => q.is("reviewed_at", null)),
+        countRows("words", q => q.eq("source", "main").not("reviewed_at", "is", null)),
+        countRows("words", q => q.eq("source", "main").is("reviewed_at", null)),
         countRows("phrases", q => q.not("reviewed_at", "is", null))
       ]);
       if (exams.error) throw exams.error;
@@ -170,7 +170,7 @@
     const box = $("exam");
     box.textContent = "載入中…";
     try {
-      const { data, error } = await sb.from("words").select("code,hanzi,pinyin,meaning").not("reviewed_at", "is", null);
+      const { data, error } = await sb.from("words").select("code,hanzi,pinyin,meaning").eq("source", "main").not("reviewed_at", "is", null);
       if (error) throw error;
       pool = data;
     } catch (err) {
@@ -360,6 +360,7 @@
   async function fetchDue() {
     const { data, error } = await sb.from("words")
       .select("code,hanzi,pinyin,meaning,reviewed_at,recalled_at")
+      .eq("source", "main")
       .not("reviewed_at", "is", null);
     if (error) throw error;
     const cutoff = Date.now() - 7 * DAY;

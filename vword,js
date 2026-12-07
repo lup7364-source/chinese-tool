@@ -1,0 +1,68 @@
+// 影片單字: the words you added while watching videos are reviewed here, with exactly the
+// same lesson flow as the vocabulary (word, speaking, usage, examples, summary, PIN), but
+// from a SEPARATE pile. Loaded AFTER app.js, extra.js and videos.js.
+//
+// app.js keeps one lesson on screen (the globals `word`, `step`, `stageMsg`). This file only
+// switches which pile feeds that lesson: while the screen is "vwords" the pile is "video";
+// everywhere else it is always "main".
+(() => {
+  // what was on screen in each pile when we left it
+  const saved = { main: { word: null, msg: "" }, video: undefined };
+
+  // small label above the tabs so it is obvious which pile you are in
+  const badge = document.createElement("div");
+  badge.id = "poolBadge";
+  badge.textContent = "🎬 影片單字：這裡的字都是看影片時加入的，和「單字」分開複習。";
+  $("tabs").before(badge);
+
+  async function enterVideoPile() {
+    if (vocabPool === "video") return;
+    saved.main = { word, msg: stageMsg };
+    vocabPool = "video";
+    step = 0;
+    if (saved.video !== undefined) {
+      word = saved.video.word;
+      stageMsg = saved.video.msg;
+    } else {
+      stageMsg = "";
+      try { word = await loadCurrent(); }
+      catch (err) { word = null; stageMsg = "無法載入影片單字：" + err.message + "（如果是新功能，請先在 Supabase 執行 video-pool.sql）"; }
+    }
+  }
+
+  function leaveVideoPile() {
+    if (vocabPool !== "video") return;
+    saved.video = { word, msg: stageMsg };
+    vocabPool = "main";
+    word = saved.main.word;
+    stageMsg = saved.main.msg;
+    $("tabs").hidden = !word;
+    $("stepbar").hidden = !word;
+    step = 0;
+  }
+
+  function drawVideoPile() {
+    if (word) {
+      $("tabs").hidden = false;
+      $("stepbar").hidden = false;
+      render();
+    } else {
+      $("tabs").hidden = true;
+      $("stepbar").hidden = true;
+      $("stage").textContent = stageMsg || "還沒有影片單字，或都已經複習完了。看影片時加入新的字吧。";
+    }
+  }
+
+  const prevSetScreen = setScreen;
+  setScreen = function (name) {
+    if (name === "vwords") {
+      enterVideoPile().then(() => {
+        prevSetScreen(name);
+        drawVideoPile();
+      });
+      return;
+    }
+    leaveVideoPile();
+    prevSetScreen(name);
+  };
+})();

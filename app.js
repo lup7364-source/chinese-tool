@@ -4,6 +4,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let word = null;      // today's word
 let step = 0;         // current section
 let adminOpen = false;
+let vocabPool = "main";   // "main" = vocabulary, "video" = words added while watching videos
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/"/g, "&quot;");
@@ -40,7 +41,7 @@ async function fetchWord(code) {
 
 // The database keeps the same word until it is reviewed, then picks a random unreviewed one
 async function loadCurrent() {
-  const { data: code, error } = await sb.rpc("get_current_word");
+  const { data: code, error } = await sb.rpc(vocabPool === "video" ? "get_current_video_word" : "get_current_word");
   if (error) throw error;
   return code ? fetchWord(code) : null;
 }
@@ -309,7 +310,7 @@ $("nextStep").onclick = () => {
 function showDone() {
   $("tabs").hidden = true;
   $("stepbar").hidden = true;
-  stageMsg = "所有單字都學完了！請新增新的單字。";
+  stageMsg = vocabPool === "video" ? "影片單字都複習完了！看影片時再加入新的字吧。" : "所有單字都學完了！請新增新的單字。";
   $("stage").textContent = stageMsg;
 }
 
@@ -329,7 +330,7 @@ async function submitPin() {
   const phr = inPhrases();
   const code = phr ? curPhrase.code : word.code;
   $("pinBtn").disabled = true;
-  const { data, error } = await sb.rpc(phr ? "complete_phrase" : "complete_word", { p_code: code, p_pin: pin });
+  const { data, error } = await sb.rpc(phr ? "complete_phrase" : (vocabPool === "video" ? "complete_video_word" : "complete_word"), { p_code: code, p_pin: pin });
   $("pinBtn").disabled = false;
 
   if (error) { $("pinMsg").textContent = "無法儲存：" + error.message; return; }
